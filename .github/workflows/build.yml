@@ -10,8 +10,8 @@ permissions:
 env:
   # Change these two lines to your own app name and ID.
   # The ID must be lowercase letters and dots only, like com.yourname.myapp
-  APP_NAME: Rafay's App
-  APP_ID: com.rafay.myapp
+  APP_NAME: Rafay Music
+  APP_ID: com.rafay.music
 
 jobs:
   build:
