@@ -1,8 +1,181 @@
 <!DOCTYPE html>
-<html><head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>My App</title></head>
-<body style="font-family:sans-serif;text-align:center;padding:40px">
-<h1>Hello! 🎉</h1>
-<p>My first APK works.</p>
-</body></html>
+<!-- Rafay Music © 2026 Rafay. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="author" content="Rafay">
+<title>Rafay Music</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--text:#f2f4f8;--mute:#8b93a3;--acc:#7c5cff}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px}
+h1{font-size:20px}
+button{font:inherit;color:inherit;border:0;background:var(--card);border-radius:999px;cursor:pointer}
+#add{background:var(--acc);padding:9px 16px;font-weight:600}
+.now{margin:0 14px;padding:18px;background:var(--card);border-radius:20px;text-align:center}
+#title{font-size:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sub{color:var(--mute);font-size:13px;margin:4px 0 12px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.times{display:flex;justify-content:space-between;color:var(--mute);font-size:12px}
+.ctl{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:10px}
+.ctl button{width:46px;height:46px;font-size:20px;background:#262b35}
+.ctl .on{background:var(--acc)}
+#pp{width:64px;height:64px;font-size:26px;background:var(--acc)}
+#q{margin:14px;padding:11px 16px;border:0;border-radius:999px;background:var(--card);color:var(--text);font:inherit}
+#list{flex:1;overflow-y:auto;padding:0 14px}
+.row{display:flex;align-items:center;gap:10px;padding:12px 10px;border-radius:12px}
+.row.cur{background:var(--card);color:var(--acc)}
+.row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row button{width:32px;height:32px;background:none;color:var(--mute)}
+.empty{text-align:center;color:var(--mute);padding:40px 20px}
+footer{text-align:center;color:var(--mute);font-size:12px;padding:8px}
+</style>
+</head>
+<body>
+<header><h1>🎵 Rafay Music</h1><button id="add">+ Add songs</button></header>
+<div class="now">
+  <div id="title">Nothing playing</div>
+  <div id="sub">Add songs to start</div>
+  <input type="range" id="seek" min="0" max="0" value="0" step="1">
+  <div class="times"><span id="t1">0:00</span><span id="t2">0:00</span></div>
+  <div class="ctl">
+    <button id="sh">🔀</button><button id="pv">⏮</button><button id="pp">▶</button><button id="nx">⏭</button><button id="rp">🔁</button>
+  </div>
+</div>
+<input id="q" type="search" placeholder="Search songs">
+<div id="list"></div>
+<footer>Made by Rafay</footer>
+<input id="file" type="file" accept="audio/*" multiple hidden>
+<script>
+const $ = id => document.getElementById(id);
+const audio = new Audio();
+let songs = [], cur = -1, shuffle = false, rep = 0, url = null, db = null;
+
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+const wrap = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const store = m => db.transaction('songs', m).objectStore('songs');
+
+function openDB() {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open('rafay-music', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('songs', { keyPath: 'id', autoIncrement: true });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+}
+
+async function init() {
+  try { db = await openDB(); songs = await wrap(store('readonly').getAll()); }
+  catch (e) { db = null; }
+  render();
+}
+
+function render() {
+  const q = $('q').value.toLowerCase();
+  const rows = songs.map((s, i) => ({ s, i })).filter(o => o.s.name.toLowerCase().includes(q));
+  $('list').innerHTML = rows.length
+    ? rows.map(({ s, i }) => `<div class="row${i === cur ? ' cur' : ''}" data-i="${i}"><span>${i === cur ? '▶ ' : ''}${esc(s.name)}</span><button data-del="${i}">✕</button></div>`).join('')
+    : `<div class="empty">${songs.length ? 'No matches' : 'No songs yet.<br>Tap “+ Add songs” to pick music from your phone.'}</div>`;
+  $('title').textContent = cur >= 0 ? songs[cur].name : 'Nothing playing';
+  $('sub').textContent = cur >= 0 ? `Song ${cur + 1} of ${songs.length}` : (songs.length ? `${songs.length} songs` : 'Add songs to start');
+}
+
+function play(i) {
+  if (!songs.length) return;
+  cur = (i + songs.length) % songs.length;
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(songs[cur].blob);
+  audio.src = url;
+  audio.play().catch(() => {});
+  try { navigator.mediaSession.metadata = new MediaMetadata({ title: songs[cur].name, artist: 'Rafay Music' }); } catch (e) {}
+  render();
+}
+
+function next(auto) {
+  if (!songs.length) return;
+  if (shuffle && songs.length > 1) {
+    let n;
+    do { n = Math.floor(Math.random() * songs.length); } while (n === cur);
+    return play(n);
+  }
+  if (auto && rep === 0 && !shuffle && cur === songs.length - 1) { audio.currentTime = 0; audio.pause(); return; }
+  play(cur + 1);
+}
+
+function prev() {
+  if (cur < 0) return play(0);
+  if (audio.currentTime > 3) audio.currentTime = 0; else play(cur - 1);
+}
+
+async function removeSong(i) {
+  const s = songs[i];
+  try { await wrap(store('readwrite').delete(s.id)); } catch (e) {}
+  songs.splice(i, 1);
+  if (i === cur) {
+    audio.pause(); audio.removeAttribute('src'); cur = -1;
+    $('seek').value = 0; $('t1').textContent = '0:00'; $('t2').textContent = '0:00';
+  } else if (i < cur) cur--;
+  render();
+}
+
+$('add').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  const was = songs.length;
+  for (const f of files) {
+    const s = { name: f.name.replace(/\.[^.]+$/, ''), blob: f };
+    try { s.id = await wrap(store('readwrite').add(s)); }
+    catch (x) { s.id = 'tmp' + Date.now() + Math.random(); }
+    songs.push(s);
+  }
+  render();
+  if (!was && songs.length) play(0);
+};
+
+$('pp').onclick = () => {
+  if (cur < 0) { if (songs.length) play(0); return; }
+  audio.paused ? audio.play() : audio.pause();
+};
+$('nx').onclick = () => next(false);
+$('pv').onclick = prev;
+$('sh').onclick = () => { shuffle = !shuffle; $('sh').classList.toggle('on', shuffle); };
+$('rp').onclick = () => { rep = (rep + 1) % 3; $('rp').textContent = rep === 2 ? '🔂' : '🔁'; $('rp').classList.toggle('on', rep > 0); };
+$('q').oninput = render;
+$('seek').oninput = e => { audio.currentTime = +e.target.value; };
+$('list').onclick = async e => {
+  const d = e.target.closest('[data-del]');
+  if (d) { await removeSong(+d.dataset.del); return; }
+  const r = e.target.closest('.row');
+  if (r) play(+r.dataset.i);
+};
+
+audio.onplay = () => { $('pp').textContent = '⏸'; };
+audio.onpause = () => { $('pp').textContent = '▶'; };
+audio.onloadedmetadata = () => {
+  $('seek').max = isFinite(audio.duration) ? Math.floor(audio.duration) : 0;
+  $('t2').textContent = fmt(audio.duration);
+};
+audio.ontimeupdate = () => { $('seek').value = Math.floor(audio.currentTime); $('t1').textContent = fmt(audio.currentTime); };
+audio.onended = () => { if (rep === 2) { audio.currentTime = 0; audio.play(); } else next(true); };
+
+try {
+  navigator.mediaSession.setActionHandler('previoustrack', prev);
+  navigator.mediaSession.setActionHandler('nexttrack', () => next(false));
+} catch (e) {}
+
+init();
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
