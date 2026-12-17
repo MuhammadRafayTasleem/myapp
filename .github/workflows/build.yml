@@ -1,0 +1,69 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Change these two lines to your own app name and ID.
+  # The ID must be lowercase letters and dots only, like com.yourname.myapp
+  APP_NAME: My App
+  APP_ID: com.example.myapp
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get your files
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create the Android project
+        run: |
+          npm init -y
+          npm install @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9
+          npx cap init "$APP_NAME" "$APP_ID" --web-dir=www
+          npx cap add android
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Keep a backup copy
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish to Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "build-${{ github.run_number }}" \
+            android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Debug APK built from the latest code."
+
+
+
+
+
+
+
